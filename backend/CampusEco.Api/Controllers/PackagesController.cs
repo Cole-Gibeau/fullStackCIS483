@@ -412,14 +412,14 @@ public record ConfirmReceiptRequest(string? SignedName);
 public record TransitEventSummary(string Status, DateTime EventTime);
 
 public record CreatePackageRequest(
-    [property: Required, RegularExpression(@"^PKG[0-9]{4}$")] string TrackingNumber,
-    [property: Range(1, int.MaxValue)] int RecipientUserId,
-    [property: Range(1, int.MaxValue)] int LockerId,
-    [property: Required, RegularExpression("^(low|medium|high|urgent)$")] string Priority,
-    [property: Range(typeof(decimal), "0.01", "150")] decimal WeightLbs,
-    [property: Range(typeof(decimal), "0.01", "9999.99")] decimal LengthIn,
-    [property: Range(typeof(decimal), "0.01", "9999.99")] decimal WidthIn,
-    [property: Range(typeof(decimal), "0.01", "9999.99")] decimal HeightIn);
+    [Required, RegularExpression(@"^PKG[0-9]{4}$")] string TrackingNumber,
+    [Range(1, int.MaxValue)] int RecipientUserId,
+    [Range(1, int.MaxValue)] int LockerId,
+    [Required, RegularExpression("^(low|medium|high|urgent)$")] string Priority,
+    [Range(typeof(decimal), "0.01", "150")] decimal WeightLbs,
+    [Range(typeof(decimal), "0.01", "9999.99")] decimal LengthIn,
+    [Range(typeof(decimal), "0.01", "9999.99")] decimal WidthIn,
+    [Range(typeof(decimal), "0.01", "9999.99")] decimal HeightIn);
 
 public record LockerOption(int LockerId, string BuildingName, string LockerNumber);
 
