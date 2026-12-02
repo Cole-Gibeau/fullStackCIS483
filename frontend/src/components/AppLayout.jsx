@@ -14,6 +14,7 @@ const links = [
   { to: "/operators", label: "Operators" },
   { to: "/drivers", label: "Drivers" },
   { to: "/end-users", label: "End Users" },
+  { to: "/map", label: "Map" },
 ];
 
 export default function AppLayout() {

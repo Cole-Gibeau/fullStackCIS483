@@ -28,10 +28,22 @@ db.exec(`
 const campusStops = [
   "Central Hub",
   "CSU",
-  "Preska",
   "Armstrong Hall",
   "Memorial Library",
-  "Wissink Hall"
+  "Wissink Hall",
+  "Morris Hall",
+  "Nelson Hall",
+  "Trafton Science Center",
+  "Ford Hall",
+  "Clinical Sciences Building",
+  "Taylor Center",
+  "Myers Field House",
+  "Otto Recreation Center",
+  "Carkoski Commons",
+  "Preska Residence Community",
+  "Crawford Residence Community",
+  "McElroy Residence Community",
+  "Julia A. Sears Residence Community"
 ];
 
 let fleetTelemetry = [
@@ -48,7 +60,7 @@ let fleetTelemetry = [
     cartId: "eCart-08",
     driverId: "DRIVER002",
     batteryPct: 68,
-    location: "Preska",
+    location: "Preska Residence Community",
     status: "EN_ROUTE",
     lowBatteryReported: false,
     updatedAt: new Date().toISOString()
@@ -98,10 +110,14 @@ app.get("/api/telemetry", (req, res) => {
 app.get("/api/routes/stream", (req, res) => {
   const routeClusters = {
     CSU: ["L105"],
-    Preska: ["L104"],
+    "Preska Residence Community": ["L104"],
     "Memorial Library": ["L110"],
     "Armstrong Hall": ["L100"],
-    "Wissink Hall": ["L115"]
+    "Wissink Hall": ["L115"],
+    "Taylor Center": ["L100"],
+    "Clinical Sciences Building": ["L105"],
+    "Trafton Science Center": ["L110"],
+    "Otto Recreation Center": ["L115"]
   };
 
   res.status(200).json({
