@@ -1,9 +1,8 @@
-export const PACKAGES_KEY = "campusEcoPackages";
 export const VEHICLE_KEY = "campusEcoVehicle";
 export const PREFERENCES_KEY = "campusEcoUserPreferences";
 export const TRACKING_PATTERN = /^PKG[0-9]{4}$/;
 export const MAX_WEIGHT = 150;
-export const NODE_API_BASE = "http://localhost:3000/api";
+export const NODE_API_BASE = "/node-api";
 
 export const BUILDINGS = [
   "CSU",
@@ -23,54 +22,6 @@ export const DRIVER = {
   driverId: "DRIVER001",
   name: "Demo Driver",
 };
-
-const SEED_PACKAGES = [
-  {
-    trackingNumber: "PKG1001",
-    priority: "high",
-    destinationBuilding: "CSU",
-    destinationLocker: "105",
-    weight: 27,
-    length: 12,
-    width: 10,
-    height: 8,
-    status: "AVAILABLE",
-    assignedDriver: null,
-    signedBy: null,
-    signedAt: null,
-  },
-  {
-    trackingNumber: "PKG1012",
-    priority: "low",
-    destinationBuilding: "Memorial Library",
-    destinationLocker: "110",
-    weight: 21,
-    length: 15,
-    width: 12,
-    height: 9,
-    status: "AVAILABLE",
-    assignedDriver: null,
-    signedBy: null,
-    signedAt: null,
-  },
-];
-
-export function loadPackages() {
-  try {
-    const raw = localStorage.getItem(PACKAGES_KEY);
-    if (raw === null) {
-      savePackages(SEED_PACKAGES);
-      return [...SEED_PACKAGES];
-    }
-    return JSON.parse(raw);
-  } catch {
-    return [...SEED_PACKAGES];
-  }
-}
-
-export function savePackages(list) {
-  localStorage.setItem(PACKAGES_KEY, JSON.stringify(list));
-}
 
 export function loadVehicle() {
   try {
