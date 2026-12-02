@@ -18,16 +18,28 @@ public class PackagesController : ControllerBase
 
     [HttpGet]
     public async Task<ActionResult<List<PackageSummary>>> GetPackages(
-        CancellationToken cancellationToken)
+    CancellationToken cancellationToken)
     {
         const string sql = """
-            SELECT p.tracking_number, b.building_name, l.locker_number,
-                   p.priority, p.status
-            FROM Packages p
-            JOIN Lockers l ON l.locker_id = p.locker_id
-            JOIN Buildings b ON b.building_id = l.building_id
-            ORDER BY p.tracking_number
-            """;
+        SELECT
+            p.tracking_number,
+            b.building_name,
+            l.locker_number,
+            p.priority,
+            p.status,
+            p.driver_user_id,
+            p.weight_lbs,
+            p.length_in,
+            p.width_in,
+            p.height_in,
+            dc.signed_name,
+            dc.confirmed_at
+        FROM Packages p
+        JOIN Lockers l ON l.locker_id = p.locker_id
+        JOIN Buildings b ON b.building_id = l.building_id
+        LEFT JOIN DeliveryConfirmations dc ON dc.package_id = p.package_id
+        ORDER BY p.tracking_number;
+        """;
 
         var packages = new List<PackageSummary>();
 
@@ -44,7 +56,14 @@ public class PackagesController : ControllerBase
                 reader.GetString(1),
                 reader.GetString(2),
                 reader.GetString(3),
-                reader.GetString(4)));
+                reader.GetString(4),
+                reader.IsDBNull(5) ? null : reader.GetInt32(5),
+                reader.GetDecimal(6),
+                reader.GetDecimal(7),
+                reader.GetDecimal(8),
+                reader.GetDecimal(9),
+                reader.IsDBNull(10) ? null : reader.GetString(10),
+                reader.IsDBNull(11) ? null : reader.GetDateTime(11)));
         }
 
         return Ok(packages);
@@ -406,7 +425,14 @@ public record PackageSummary(
     string DestinationBuilding,
     string DestinationLocker,
     string Priority,
-    string Status);
+    string Status,
+    int? DriverUserId = null,
+    decimal? WeightLbs = null,
+    decimal? LengthIn = null,
+    decimal? WidthIn = null,
+    decimal? HeightIn = null,
+    string? SignedBy = null,
+    DateTime? SignedAt = null);
 public record UpdatePackageStatusRequest(string? Status);
 public record ConfirmReceiptRequest(string? SignedName);
 public record TransitEventSummary(string Status, DateTime EventTime);
