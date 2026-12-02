@@ -27,7 +27,13 @@ export default function AppLayout() {
           <Typography variant="h6" sx={{ flexGrow: 1, fontWeight: 700 }}>
             MNSU-CampusEco
           </Typography>
-          <Stack direction="row" spacing={1} useFlexGap flexWrap="wrap">
+
+          <Stack
+            direction="row"
+            spacing={1}
+            useFlexGap
+            sx={{ flexWrap: "wrap" }}
+          >
             {links.map((link) => (
               <Button
                 key={link.to}
@@ -48,7 +54,14 @@ export default function AppLayout() {
         <Outlet />
       </Container>
 
-      <Box component="footer" sx={{ textAlign: "center", py: 2, color: "text.secondary" }}>
+      <Box
+        component="footer"
+        sx={{
+          textAlign: "center",
+          py: 2,
+          color: "text.secondary",
+        }}
+      >
         <Typography variant="body2">
           &copy; 2026 MNSU-CampusEco. All rights reserved.
         </Typography>
