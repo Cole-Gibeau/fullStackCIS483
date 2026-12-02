@@ -219,7 +219,10 @@ export default function OperatorsPage() {
         sx={{
           display: "grid",
           gap: 3,
-          gridTemplateColumns: { xs: "1fr", md: "minmax(280px, 380px) 1fr" },
+          gridTemplateColumns: {
+            xs: "1fr",
+            md: "minmax(280px, 380px) 1fr",
+          },
         }}
       >
         <Paper sx={{ p: 2 }}>
@@ -264,6 +267,7 @@ export default function OperatorsPage() {
               </TextField>
 
               <Typography variant="h4">Package Information</Typography>
+
               <TextField
                 label="Weight"
                 type="number"
@@ -271,13 +275,20 @@ export default function OperatorsPage() {
                 onChange={updateField("weight")}
                 required
                 fullWidth
-                inputProps={{ min: 0.01, max: MAX_WEIGHT, step: 0.01 }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">lbs</InputAdornment>
-                  ),
+                slotProps={{
+                  htmlInput: {
+                    min: 0.01,
+                    max: MAX_WEIGHT,
+                    step: 0.01,
+                  },
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">lbs</InputAdornment>
+                    ),
+                  },
                 }}
               />
+
               <TextField
                 label="Length"
                 type="number"
@@ -285,13 +296,19 @@ export default function OperatorsPage() {
                 onChange={updateField("length")}
                 required
                 fullWidth
-                inputProps={{ min: 0.01, step: 0.01 }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">in</InputAdornment>
-                  ),
+                slotProps={{
+                  htmlInput: {
+                    min: 0.01,
+                    step: 0.01,
+                  },
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">in</InputAdornment>
+                    ),
+                  },
                 }}
               />
+
               <TextField
                 label="Width"
                 type="number"
@@ -299,13 +316,19 @@ export default function OperatorsPage() {
                 onChange={updateField("width")}
                 required
                 fullWidth
-                inputProps={{ min: 0.01, step: 0.01 }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">in</InputAdornment>
-                  ),
+                slotProps={{
+                  htmlInput: {
+                    min: 0.01,
+                    step: 0.01,
+                  },
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">in</InputAdornment>
+                    ),
+                  },
                 }}
               />
+
               <TextField
                 label="Height"
                 type="number"
@@ -313,15 +336,21 @@ export default function OperatorsPage() {
                 onChange={updateField("height")}
                 required
                 fullWidth
-                inputProps={{ min: 0.01, step: 0.01 }}
-                InputProps={{
-                  endAdornment: (
-                    <InputAdornment position="end">in</InputAdornment>
-                  ),
+                slotProps={{
+                  htmlInput: {
+                    min: 0.01,
+                    step: 0.01,
+                  },
+                  input: {
+                    endAdornment: (
+                      <InputAdornment position="end">in</InputAdornment>
+                    ),
+                  },
                 }}
               />
 
               <Typography variant="h4">Destination Information</Typography>
+
               <TextField
                 select
                 label="Building"
@@ -337,6 +366,7 @@ export default function OperatorsPage() {
                   </MenuItem>
                 ))}
               </TextField>
+
               <TextField
                 select
                 label="Locker"
@@ -370,6 +400,7 @@ export default function OperatorsPage() {
                   ))}
                 </RadioGroup>
               </FormControl>
+
               <Typography variant="body2" color="text.secondary">
                 Low — Same week · Medium — 1-3 days · High — Same day · Urgent —
                 Before noon
@@ -394,6 +425,7 @@ export default function OperatorsPage() {
           <Typography variant="h2" gutterBottom>
             Tracking table
           </Typography>
+
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -407,6 +439,7 @@ export default function OperatorsPage() {
                 <TableCell>Height</TableCell>
               </TableRow>
             </TableHead>
+
             <TableBody>
               {packages.map((pkg) => (
                 <TableRow

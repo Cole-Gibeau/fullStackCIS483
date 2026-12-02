@@ -245,9 +245,11 @@ export default function DriversPage() {
           <Box>
             <Stack
               direction="row"
-              justifyContent="space-between"
-              alignItems="center"
-              sx={{ mb: 1 }}
+              sx={{
+                mb: 1,
+                justifyContent: "space-between",
+                alignItems: "center",
+              }}
             >
               <Typography variant="h4">Vehicle Information</Typography>
 
@@ -297,7 +299,7 @@ export default function DriversPage() {
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={1.5}
-              alignItems={{ sm: "center" }}
+              sx={{ alignItems: { sm: "center" } }}
             >
               <TextField
                 select
