@@ -1,6 +1,6 @@
 ﻿# fullStackCIS483
 
-# MNSU-CampusEco
+## MNSU-CampusEco
 
 A campus package delivery application built for CIS 483 at Minnesota State University, Mankato.
 
@@ -27,60 +27,7 @@ A campus package delivery application built for CIS 483 at Minnesota State Unive
 - A campus map is available from the homepage.
 - Responsive layouts support desktop and mobile screens.
 
-## Running Locally
-
-### 1. Database
-
-Start MySQL and run the database schema and sample-data scripts. Configure the C# API's `ConnectionStrings:CampusEco` value with your local database connection.
-
-Keep database credentials out of version control.
-
-### 2. C# API
-
-From the repository root:
-
-```powershell
-dotnet run --project backend/CampusEco.Api
-```
-
-The API runs at `http://localhost:5204`.
-
-### 3. Node Server
-
-In a separate terminal:
-
-```powershell
-cd node-server
-npm install
-node server.js
-```
-
-The Node server runs at `http://localhost:3000`.
-
-### 4. Frontend
-
-In another terminal, starting from the repository root:
-
-```powershell
-cd frontend
-npm install
-npm run dev
-```
-
-Open `http://localhost:5173`.
-
-## Delivery Workflow
-
-AVAILABLE → CLAIMED → LOADED → EN_ROUTE → DELIVERED
-
-Receipt confirmation is stored separately from delivery status. Package data and transit history persist in MySQL.
 
 ## Development Notes
 
 - The main repository is hosted in Azure DevOps. A GitHub Actions workflow syncs changes to GitHub for public viewing.
-- The frontend proxies `/api` requests to C# and `/node-api` requests to Node.
-- The current demo uses driver ID 2 and recipient ID 1 for certain operations.
-- Authentication and recipient-specific access filtering are not implemented.
-- Cart telemetry is simulated.
-- Notification preferences are saved, but do not represent a complete notification delivery service.
-
