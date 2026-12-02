@@ -34,12 +34,11 @@ const NEXT_STATUS = {
   EN_ROUTE: "DELIVERED",
 };
 
-const MILESTONE_OPTIONS = [
-  { value: "CLAIMED", label: "Claimed" },
-  { value: "LOADED", label: "Loaded" },
-  { value: "EN_ROUTE", label: "En Route" },
-  { value: "DELIVERED", label: "Delivered" },
-];
+const ACTION_LABELS = {
+  CLAIMED: "Mark as Loaded",
+  LOADED: "Start Delivery",
+  EN_ROUTE: "Mark as Delivered",
+};
 
 function syncMilestoneWithNode(trackingNumber, status, cartId) {
   return fetch(
@@ -65,7 +64,6 @@ export default function DriversPage() {
   const [vehicle, setVehicle] = useState(() => loadVehicle());
   const [showVehicle, setShowVehicle] = useState(true);
   const [selectedTracking, setSelectedTracking] = useState("");
-  const [rowStatus, setRowStatus] = useState({});
   const [deliveryMessage, setDeliveryMessage] = useState("");
   const [batteryMessage, setBatteryMessage] = useState(
     () =>
@@ -148,7 +146,6 @@ export default function DriversPage() {
       await operation();
 
       setSelectedTracking("");
-      setRowStatus({});
       setDeliveryMessage(
         `${trackingNumber} updated to ${getDisplayStatus(status)}.`,
       );
@@ -190,13 +187,13 @@ export default function DriversPage() {
   }
 
   function handleUpdate(trackingNumber) {
-    if (busy) return;
+    if (loading || busy) return;
 
     const pkg = packages.find((p) => p.trackingNumber === trackingNumber);
 
     if (!pkg) return;
 
-    const status = rowStatus[trackingNumber] || NEXT_STATUS[pkg.status];
+    const status = NEXT_STATUS[pkg.status];
 
     if (!status) return;
 
@@ -353,42 +350,19 @@ export default function DriversPage() {
                     <TableCell>{p.destinationBuilding}</TableCell>
                     <TableCell>{formatLocker(p.destinationLocker)}</TableCell>
 
-                    <TableCell>
-                      <TextField
-                        select
-                        size="small"
-                        value={
-                          rowStatus[p.trackingNumber] ||
-                          NEXT_STATUS[p.status] ||
-                          ""
-                        }
-                        onChange={(e) =>
-                          setRowStatus((prev) => ({
-                            ...prev,
-                            [p.trackingNumber]: e.target.value,
-                          }))
-                        }
-                        aria-label={`Status for ${p.trackingNumber}`}
-                      >
-                        {MILESTONE_OPTIONS.filter(
-                          (opt) => opt.value === NEXT_STATUS[p.status],
-                        ).map((opt) => (
-                          <MenuItem key={opt.value} value={opt.value}>
-                            {opt.label}
-                          </MenuItem>
-                        ))}
-                      </TextField>
-                    </TableCell>
+                    <TableCell>{getDisplayStatus(p.status)}</TableCell>
 
                     <TableCell>
                       <Button
                         type="button"
                         variant="contained"
                         size="small"
-                        disabled={busy || !NEXT_STATUS[p.status]}
+                        disabled={loading || busy || !NEXT_STATUS[p.status]}
                         onClick={() => handleUpdate(p.trackingNumber)}
+                        aria-label={`${ACTION_LABELS[p.status] || "No action available"} for ${p.trackingNumber}`}
+                        sx={{ whiteSpace: "nowrap" }}
                       >
-                        Update
+                        {ACTION_LABELS[p.status] || "No action available"}
                       </Button>
                     </TableCell>
                   </TableRow>
