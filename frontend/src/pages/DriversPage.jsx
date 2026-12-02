@@ -20,11 +20,19 @@ import {
   NODE_API_BASE,
   formatLocker,
   getDisplayStatus,
-  loadPackages,
   loadVehicle,
-  savePackages,
   saveVehicle,
 } from "../data/storage";
+import { loadPackages, claimPackage, updatePackageStatus } from "../data/api";
+
+// Matches the seeded driver used by the current C# endpoints.
+const DEMO_DRIVER_USER_ID = 2;
+
+const NEXT_STATUS = {
+  CLAIMED: "LOADED",
+  LOADED: "EN_ROUTE",
+  EN_ROUTE: "DELIVERED",
+};
 
 const MILESTONE_OPTIONS = [
   { value: "CLAIMED", label: "Claimed" },
@@ -34,21 +42,26 @@ const MILESTONE_OPTIONS = [
 ];
 
 function syncMilestoneWithNode(trackingNumber, status, cartId) {
-  fetch(`${NODE_API_BASE}/packages/${trackingNumber}/status`, {
-    method: "PATCH",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      status,
-      driverId: DRIVER.driverId,
-      cartId,
-    }),
-  }).catch(() => {
-    /* Node offline — local save still works */
+  return fetch(
+    `${NODE_API_BASE}/packages/${encodeURIComponent(trackingNumber)}/status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        status,
+        driverId: DRIVER.driverId,
+        cartId,
+      }),
+    },
+  ).then((response) => {
+    if (!response.ok) {
+      throw new Error("Could not record the Node dispatch milestone.");
+    }
   });
 }
 
 export default function DriversPage() {
-  const [packages, setPackages] = useState(() => loadPackages());
+  const [packages, setPackages] = useState([]);
   const [vehicle, setVehicle] = useState(() => loadVehicle());
   const [showVehicle, setShowVehicle] = useState(true);
   const [selectedTracking, setSelectedTracking] = useState("");
@@ -61,6 +74,31 @@ export default function DriversPage() {
       "",
   );
   const [telemetryNote, setTelemetryNote] = useState("");
+  const [error, setError] = useState("");
+  const [dispatchWarning, setDispatchWarning] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPage() {
+      try {
+        const rows = await loadPackages();
+        if (!cancelled) setPackages(rows);
+      } catch (failure) {
+        if (!cancelled) setError(failure.message);
+      } finally {
+        if (!cancelled) setLoading(false);
+      }
+    }
+
+    loadPage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const available = useMemo(
     () => packages.filter((p) => p.status === "AVAILABLE"),
@@ -73,20 +111,10 @@ export default function DriversPage() {
         (p) =>
           p.status !== "AVAILABLE" &&
           p.status !== "DELIVERED" &&
-          p.assignedDriver === DRIVER.driverId,
+          p.driverUserId === DEMO_DRIVER_USER_ID,
       ),
     [packages],
   );
-
-  useEffect(() => {
-    setRowStatus((prev) => {
-      const next = {};
-      active.forEach((p) => {
-        next[p.trackingNumber] = prev[p.trackingNumber] || p.status;
-      });
-      return next;
-    });
-  }, [active]);
 
   useEffect(() => {
     function pollTelemetry() {
@@ -94,6 +122,7 @@ export default function DriversPage() {
         .then((r) => r.json())
         .then((data) => {
           const cart = data.carts?.find((c) => c.cartId === vehicle.vehicleId);
+
           if (cart) {
             setTelemetryNote(
               `${cart.cartId} · ${cart.location} · Battery ${cart.batteryPct}%`,
@@ -102,46 +131,83 @@ export default function DriversPage() {
         })
         .catch(() => {});
     }
+
     pollTelemetry();
+
     const id = setInterval(pollTelemetry, 5000);
     return () => clearInterval(id);
   }, [vehicle.vehicleId]);
 
-  function refreshFromStorage() {
-    setPackages(loadPackages());
+  async function saveMilestone(trackingNumber, status, operation) {
+    setBusy(true);
+    setError("");
+    setDispatchWarning("");
+    setDeliveryMessage("");
+
+    try {
+      await operation();
+
+      setSelectedTracking("");
+      setRowStatus({});
+      setDeliveryMessage(
+        `${trackingNumber} updated to ${getDisplayStatus(status)}.`,
+      );
+
+      try {
+        setPackages(await loadPackages());
+      } catch (failure) {
+        setError(
+          `Package saved, but the list could not refresh. ${failure.message}`,
+        );
+      }
+
+      try {
+        await syncMilestoneWithNode(trackingNumber, status, vehicle.vehicleId);
+      } catch {
+        setDispatchWarning(
+          "Package saved in MySQL, but Node could not record the dispatch alert.",
+        );
+      }
+    } catch (failure) {
+      setError(failure.message);
+
+      try {
+        setPackages(await loadPackages());
+      } catch {
+        // Keep the original API error visible.
+      }
+    } finally {
+      setBusy(false);
+    }
   }
 
   function handleClaim() {
-    const current = loadPackages();
-    const selected = current.find((p) => p.trackingNumber === selectedTracking);
-    if (!selected) return;
+    if (!selectedTracking || loading || busy) return;
 
-    selected.status = "CLAIMED";
-    selected.assignedDriver = DRIVER.driverId;
-    savePackages(current);
-    syncMilestoneWithNode(selected.trackingNumber, "CLAIMED", vehicle.vehicleId);
-    setSelectedTracking("");
-    setDeliveryMessage(`${selected.trackingNumber} claimed.`);
-    refreshFromStorage();
+    return saveMilestone(selectedTracking, "CLAIMED", () =>
+      claimPackage(selectedTracking),
+    );
   }
 
   function handleUpdate(trackingNumber) {
-    const status = rowStatus[trackingNumber];
-    const current = loadPackages();
-    const pkg = current.find((p) => p.trackingNumber === trackingNumber);
-    if (!pkg || !status) return;
+    if (busy) return;
 
-    pkg.status = status;
-    savePackages(current);
-    syncMilestoneWithNode(trackingNumber, status, vehicle.vehicleId);
-    setDeliveryMessage(
-      `${trackingNumber} updated to ${getDisplayStatus(status)}.`,
+    const pkg = packages.find((p) => p.trackingNumber === trackingNumber);
+
+    if (!pkg) return;
+
+    const status = rowStatus[trackingNumber] || NEXT_STATUS[pkg.status];
+
+    if (!status) return;
+
+    return saveMilestone(trackingNumber, status, () =>
+      updatePackageStatus(trackingNumber, status),
     );
-    refreshFromStorage();
   }
 
   function handleBatteryReport() {
     const next = { ...vehicle, lowBatteryReported: true };
+
     saveVehicle(next);
     setVehicle(next);
     setBatteryMessage(`Low battery reported for ${next.vehicleId}.`);
@@ -160,16 +226,25 @@ export default function DriversPage() {
   return (
     <Stack spacing={3}>
       <Typography variant="h1">Drivers Portal</Typography>
+
       <Paper sx={{ p: 2 }}>
         <Typography variant="h2" gutterBottom>
           Delivery Status & Log Update
         </Typography>
+
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Must be logged in to view available orders, claim deliveries, and
-          update transit milestones
+          Claim available deliveries and update their transit milestones.
         </Typography>
 
         <Stack spacing={3}>
+          {loading && <Alert severity="info">Loading packages…</Alert>}
+
+          {error && <Alert severity="error">{error}</Alert>}
+
+          {dispatchWarning && (
+            <Alert severity="warning">{dispatchWarning}</Alert>
+          )}
+
           <Box>
             <Stack
               direction="row"
@@ -178,6 +253,7 @@ export default function DriversPage() {
               sx={{ mb: 1 }}
             >
               <Typography variant="h4">Vehicle Information</Typography>
+
               <Button
                 type="button"
                 onClick={() => setShowVehicle((v) => !v)}
@@ -186,16 +262,19 @@ export default function DriversPage() {
                 {showVehicle ? "Hide Vehicle Info" : "Show Vehicle Details"}
               </Button>
             </Stack>
+
             <Collapse in={showVehicle}>
               <Stack spacing={1.5}>
                 <Typography>
                   <strong>Vehicle ID:</strong> {vehicle.vehicleId}
                 </Typography>
+
                 {telemetryNote && (
                   <Typography variant="body2" color="text.secondary">
                     Live telemetry: {telemetryNote}
                   </Typography>
                 )}
+
                 <Button
                   variant="outlined"
                   onClick={handleBatteryReport}
@@ -205,6 +284,7 @@ export default function DriversPage() {
                     ? "Battery Reported"
                     : "Report Low Battery"}
                 </Button>
+
                 {batteryMessage && (
                   <Alert severity="info">{batteryMessage}</Alert>
                 )}
@@ -216,6 +296,7 @@ export default function DriversPage() {
             <Typography variant="h4" gutterBottom>
               Available Orders Queue
             </Typography>
+
             <Stack
               direction={{ xs: "column", sm: "row" }}
               spacing={1.5}
@@ -229,6 +310,7 @@ export default function DriversPage() {
                 fullWidth
               >
                 <MenuItem value="">Select an order to claim</MenuItem>
+
                 {available.map((p) => (
                   <MenuItem key={p.trackingNumber} value={p.trackingNumber}>
                     {p.trackingNumber} - {formatLocker(p.destinationLocker)} -{" "}
@@ -236,9 +318,10 @@ export default function DriversPage() {
                   </MenuItem>
                 ))}
               </TextField>
+
               <Button
                 variant="contained"
-                disabled={!selectedTracking}
+                disabled={!selectedTracking || loading || busy}
                 onClick={handleClaim}
                 sx={{ whiteSpace: "nowrap" }}
               >
@@ -251,6 +334,7 @@ export default function DriversPage() {
             <Typography variant="h4" gutterBottom>
               My Delivery Schedule
             </Typography>
+
             <Table size="small">
               <TableHead>
                 <TableRow>
@@ -261,17 +345,23 @@ export default function DriversPage() {
                   <TableCell>Action</TableCell>
                 </TableRow>
               </TableHead>
+
               <TableBody>
                 {active.map((p) => (
                   <TableRow key={p.trackingNumber}>
                     <TableCell>{p.trackingNumber}</TableCell>
                     <TableCell>{p.destinationBuilding}</TableCell>
                     <TableCell>{formatLocker(p.destinationLocker)}</TableCell>
+
                     <TableCell>
                       <TextField
                         select
                         size="small"
-                        value={rowStatus[p.trackingNumber] || p.status}
+                        value={
+                          rowStatus[p.trackingNumber] ||
+                          NEXT_STATUS[p.status] ||
+                          ""
+                        }
                         onChange={(e) =>
                           setRowStatus((prev) => ({
                             ...prev,
@@ -280,18 +370,22 @@ export default function DriversPage() {
                         }
                         aria-label={`Status for ${p.trackingNumber}`}
                       >
-                        {MILESTONE_OPTIONS.map((opt) => (
+                        {MILESTONE_OPTIONS.filter(
+                          (opt) => opt.value === NEXT_STATUS[p.status],
+                        ).map((opt) => (
                           <MenuItem key={opt.value} value={opt.value}>
                             {opt.label}
                           </MenuItem>
                         ))}
                       </TextField>
                     </TableCell>
+
                     <TableCell>
                       <Button
                         type="button"
                         variant="contained"
                         size="small"
+                        disabled={busy || !NEXT_STATUS[p.status]}
                         onClick={() => handleUpdate(p.trackingNumber)}
                       >
                         Update
@@ -301,6 +395,7 @@ export default function DriversPage() {
                 ))}
               </TableBody>
             </Table>
+
             {deliveryMessage && (
               <Alert severity="success" sx={{ mt: 2 }}>
                 {deliveryMessage}
