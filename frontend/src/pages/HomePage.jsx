@@ -21,6 +21,9 @@ export default function HomePage() {
         <Button component={RouterLink} to="/drivers" variant="contained" fullWidth>
           Go to Drivers
         </Button>
+        <Button component={RouterLink} to="/map" variant="outlined" fullWidth>
+          Campus Map
+        </Button>
       </Stack>
     </Paper>
   );

@@ -24,6 +24,7 @@ import {
   saveVehicle,
 } from "../data/storage";
 import { loadPackages, claimPackage, updatePackageStatus } from "../data/api";
+import CampusMapPanel from "../components/CampusMapPanel";
 
 // Matches the seeded driver used by the current C# endpoints.
 const DEMO_DRIVER_USER_ID = 2;
@@ -378,6 +379,14 @@ export default function DriversPage() {
           </Box>
         </Stack>
       </Paper>
+
+      <CampusMapPanel
+        packages={packages}
+        loading={loading}
+        error=""
+        title="Route Preview"
+        helperText="Pick a claimed or available package to preview the campus path from the CSU hub to its locker building."
+      />
     </Stack>
   );
 }

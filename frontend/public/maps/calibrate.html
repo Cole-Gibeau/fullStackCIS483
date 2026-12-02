@@ -1,0 +1,108 @@
+﻿<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8" />
+  <title>3-pass pin align</title>
+  <style>
+    body { margin:0; font-family:sans-serif; background:#1b1b1b; color:#fff; }
+    #bar { position:fixed; left:0; right:0; top:0; z-index:20; background:#111; padding:8px 12px; display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+    #bar button { padding:6px 10px; }
+    #bar button.active { background:#603080; color:#fff; }
+    #wrap { position:relative; display:inline-block; margin-top:52px; }
+    img { display:block; width:981px; height:738px; }
+    .plot {
+      position:absolute; width:10px; height:10px; margin:-5px 0 0 -5px;
+      border:2px solid #ff0; background:transparent; border-radius:50%; pointer-events:none; z-index:5;
+    }
+    .plot::after {
+      content:attr(data-code); position:absolute; left:12px; top:-8px; color:#ff0;
+      font:bold 12px sans-serif; text-shadow:0 0 3px #000;
+    }
+    .circle {
+      position:absolute; transform:translate(-50%,-50%);
+      min-width:28px; height:22px; padding:0 6px; border-radius:999px;
+      background:#603080; color:#fff; border:2px solid #fff;
+      font:bold 11px sans-serif; display:flex; align-items:center; justify-content:center;
+      pointer-events:none; z-index:6; box-shadow:0 1px 4px rgba(0,0,0,.4);
+    }
+    #out { position:fixed; right:8px; top:52px; width:300px; max-height:80vh; overflow:auto; background:#111; border:1px solid #603080; padding:8px; font-size:12px; white-space:pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="bar">
+    <strong>Pass:</strong>
+    <button id="scanBtn" class="active">1 Scan</button>
+    <button id="plotBtn">2 Plot</button>
+    <button id="circleBtn">3 Circles</button>
+    <span id="status">Scan mode: click each building center on the map</span>
+  </div>
+  <div id="wrap"><img id="map" src="./campus-map.png" alt="campus" /></div>
+  <pre id="out">{}</pre>
+  <script>
+    const order = ["SU","ML","AH","MH","NH","WA","WH","TR","FH","CS","PA","PH","WC","TC","MF","HC","CC","JS","CR","MC","PS","AF","MG","RE"];
+    const coords = {};
+    let pass = "scan";
+    let activeIdx = 0;
+    const map = document.getElementById("map");
+    const wrap = document.getElementById("wrap");
+    const out = document.getElementById("out");
+    const status = document.getElementById("status");
+
+    function setPass(next) {
+      pass = next;
+      document.getElementById("scanBtn").className = next==="scan"?"active":"";
+      document.getElementById("plotBtn").className = next==="plot"?"active":"";
+      document.getElementById("circleBtn").className = next==="circle"?"active":"";
+      status.textContent =
+        next==="scan" ? `Scan: click ${order[activeIdx] || "done"}` :
+        next==="plot" ? "Plot: review yellow target rings" :
+        "Circles: final purple pins";
+      render();
+    }
+
+    function render() {
+      wrap.querySelectorAll(".plot,.circle").forEach(n => n.remove());
+      for (const [code, pos] of Object.entries(coords)) {
+        if (pass === "plot") {
+          const el = document.createElement("div");
+          el.className = "plot";
+          el.dataset.code = code;
+          el.style.left = (pos.x/100)*map.clientWidth + "px";
+          el.style.top = (pos.y/100)*map.clientHeight + "px";
+          wrap.appendChild(el);
+        } else if (pass === "circle") {
+          const el = document.createElement("div");
+          el.className = "circle";
+          el.textContent = code;
+          el.style.left = (pos.x/100)*map.clientWidth + "px";
+          el.style.top = (pos.y/100)*map.clientHeight + "px";
+          wrap.appendChild(el);
+        }
+      }
+      out.textContent = JSON.stringify(coords, null, 2);
+    }
+
+    map.addEventListener("click", (e) => {
+      if (pass !== "scan") return;
+      const code = order[activeIdx];
+      if (!code) return;
+      const r = map.getBoundingClientRect();
+      const x = +(((e.clientX - r.left) / r.width) * 100).toFixed(1);
+      const y = +(((e.clientY - r.top) / r.height) * 100).toFixed(1);
+      coords[code] = { x, y };
+      activeIdx++;
+      status.textContent = order[activeIdx] ? `Scan: click ${order[activeIdx]}` : "Scan complete — run Plot";
+      render();
+    });
+
+    document.getElementById("scanBtn").onclick = () => setPass("scan");
+    document.getElementById("plotBtn").onclick = () => setPass("plot");
+    document.getElementById("circleBtn").onclick = () => setPass("circle");
+
+    window.setCoord = (code, x, y) => { coords[code] = { x:+x, y:+y }; render(); };
+    window.getCoords = () => coords;
+    window.setPass = setPass;
+    window.bulkSet = (obj) => { Object.assign(coords, obj); render(); return coords; };
+  </script>
+</body>
+</html>

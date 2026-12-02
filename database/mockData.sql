@@ -15,7 +15,27 @@ VALUES
     (1, 'CSU'),
     (2, 'Armstrong Hall'),
     (3, 'Memorial Library'),
-    (4, 'Wissink Hall');
+    (4, 'Wissink Hall'),
+    (5, 'Morris Hall'),
+    (6, 'Nelson Hall'),
+    (7, 'Wigley Administration Center'),
+    (8, 'Trafton Science Center'),
+    (9, 'Ford Hall'),
+    (10, 'Clinical Sciences Building'),
+    (11, 'Earley Center for Performing Arts'),
+    (12, 'Pennington Hall'),
+    (13, 'Wiecking Center'),
+    (14, 'Taylor Center'),
+    (15, 'Myers Field House'),
+    (16, 'Otto Recreation Center'),
+    (17, 'Carkoski Commons'),
+    (18, 'Julia A. Sears Residence Community'),
+    (19, 'Crawford Residence Community'),
+    (20, 'McElroy Residence Community'),
+    (21, 'Preska Residence Community'),
+    (22, 'Alumni Foundation Center'),
+    (23, 'Maverick Innovation Gateway'),
+    (24, 'Center for Renewable Energy');
 
 -- Locker numbers are unique within each building.
 INSERT INTO Lockers (building_id, locker_number)
