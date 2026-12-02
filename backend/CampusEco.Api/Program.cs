@@ -11,7 +11,9 @@ builder.Services.AddCors(options =>
         policy
             .WithOrigins(
                 "http://127.0.0.1:5500",
-                "http://localhost:5500"
+                "http://localhost:5500",
+                "http://localhost:5173",
+                "http://127.0.0.1:5173"
             )
             .AllowAnyHeader()
             .AllowAnyMethod();
@@ -25,8 +27,10 @@ if (app.Environment.IsDevelopment())
     app.MapOpenApi();
 }
 
-app.UseHttpsRedirection();
-
+if (!app.Environment.IsDevelopment())
+{
+    app.UseHttpsRedirection();
+}
 app.UseCors("CampusEcoFrontend");
 
 app.UseAuthorization();
