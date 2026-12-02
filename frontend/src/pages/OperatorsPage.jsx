@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   Alert,
   Box,
@@ -22,16 +22,20 @@ import {
 } from "@mui/material";
 import {
   BUILDINGS,
-  LOCKERS,
   MAX_WEIGHT,
   TRACKING_PATTERN,
-  loadPackages,
   priorityRowSx,
-  savePackages,
 } from "../data/storage";
+import {
+  createPackage,
+  loadPackages,
+  loadLockers,
+  loadRecipients,
+} from "../data/api";
 
 const emptyForm = {
   trackingNumber: "",
+  recipientUserId: "",
   weight: "",
   length: "",
   width: "",
@@ -46,9 +50,51 @@ function capitalize(s) {
 }
 
 export default function OperatorsPage() {
-  const [packages, setPackages] = useState(() => loadPackages());
+  const [packages, setPackages] = useState([]);
   const [form, setForm] = useState(emptyForm);
   const [message, setMessage] = useState(null);
+  const [lockers, setLockers] = useState([]);
+  const [recipients, setRecipients] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    async function loadPage() {
+      try {
+        const [packageRows, lockerRows, recipientRows] = await Promise.all([
+          loadPackages(),
+          loadLockers(),
+          loadRecipients(),
+        ]);
+
+        if (cancelled) return;
+
+        setPackages(packageRows);
+        setLockers(lockerRows);
+        setRecipients(recipientRows);
+      } catch (error) {
+        if (!cancelled) {
+          setMessage({ text: error.message, severity: "error" });
+        }
+      } finally {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      }
+    }
+
+    loadPage();
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const availableLockers = lockers.filter(
+    (locker) => locker.buildingName === form.building,
+  );
 
   const formValid = useMemo(() => {
     return (
@@ -58,14 +104,21 @@ export default function OperatorsPage() {
       Number(form.length) > 0 &&
       Number(form.width) > 0 &&
       Number(form.height) > 0 &&
-      form.building &&
-      form.locker
+      form.building !== "" &&
+      form.locker !== "" &&
+      form.recipientUserId !== ""
     );
   }, [form]);
 
   function updateField(field) {
     return (event) => {
-      setForm((prev) => ({ ...prev, [field]: event.target.value }));
+      const value = event.target.value;
+
+      setForm((prev) => ({
+        ...prev,
+        [field]: value,
+        ...(field === "building" ? { locker: "" } : {}),
+      }));
     };
   }
 
@@ -89,14 +142,20 @@ export default function OperatorsPage() {
     if (!pkg.destinationBuilding || !pkg.destinationLocker) {
       return "Select a building and a locker.";
     }
+    if (!pkg.recipientUserId) {
+      return "Select a recipient.";
+    }
     return null;
   }
 
-  function handleSubmit(event) {
+  async function handleSubmit(event) {
     event.preventDefault();
-    const current = loadPackages();
+
+    if (!formValid || loading || saving) return;
+
     const pkg = {
       trackingNumber: form.trackingNumber.trim().toUpperCase(),
+      recipientUserId: Number(form.recipientUserId),
       priority: form.priority,
       destinationBuilding: form.building,
       destinationLocker: form.locker,
@@ -104,27 +163,52 @@ export default function OperatorsPage() {
       length: parseFloat(form.length),
       width: parseFloat(form.width),
       height: parseFloat(form.height),
-      status: "AVAILABLE",
-      assignedDriver: null,
-      createdAt: new Date().toISOString(),
-      signedBy: null,
-      signedAt: null,
     };
 
-    const error = validatePackage(pkg, current);
+    const error = validatePackage(pkg, packages);
+
     if (error) {
       setMessage({ text: error, severity: "error" });
       return;
     }
 
-    const next = [...current, pkg];
-    savePackages(next);
-    setPackages(next);
+    setSaving(true);
+    setMessage(null);
+
+    try {
+      await createPackage({
+        trackingNumber: pkg.trackingNumber,
+        recipientUserId: pkg.recipientUserId,
+        lockerId: Number(form.locker),
+        priority: pkg.priority,
+        weightLbs: pkg.weight,
+        lengthIn: pkg.length,
+        widthIn: pkg.width,
+        heightIn: pkg.height,
+      });
+    } catch (error) {
+      setMessage({ text: error.message, severity: "error" });
+      setSaving(false);
+      return;
+    }
+
     setForm(emptyForm);
-    setMessage({
-      text: `Package ${pkg.trackingNumber} checked in with status ${pkg.status}.`,
-      severity: "success",
-    });
+
+    try {
+      setPackages(await loadPackages());
+
+      setMessage({
+        text: `Package ${pkg.trackingNumber} checked in with status AVAILABLE.`,
+        severity: "success",
+      });
+    } catch (error) {
+      setMessage({
+        text: `Package ${pkg.trackingNumber} was saved, but the table could not refresh. ${error.message}`,
+        severity: "warning",
+      });
+    } finally {
+      setSaving(false);
+    }
   }
 
   return (
@@ -160,6 +244,25 @@ export default function OperatorsPage() {
                 helperText="PKG followed by 4 digits"
               />
 
+              <TextField
+                select
+                label="Recipient"
+                value={form.recipientUserId}
+                onChange={updateField("recipientUserId")}
+                required
+                fullWidth
+              >
+                <MenuItem value="">Select Recipient</MenuItem>
+                {recipients.map((recipient) => (
+                  <MenuItem
+                    key={recipient.recipientUserId}
+                    value={recipient.recipientUserId}
+                  >
+                    {recipient.fullName}
+                  </MenuItem>
+                ))}
+              </TextField>
+
               <Typography variant="h4">Package Information</Typography>
               <TextField
                 label="Weight"
@@ -170,7 +273,9 @@ export default function OperatorsPage() {
                 fullWidth
                 inputProps={{ min: 0.01, max: MAX_WEIGHT, step: 0.01 }}
                 InputProps={{
-                  endAdornment: <InputAdornment position="end">lbs</InputAdornment>,
+                  endAdornment: (
+                    <InputAdornment position="end">lbs</InputAdornment>
+                  ),
                 }}
               />
               <TextField
@@ -182,7 +287,9 @@ export default function OperatorsPage() {
                 fullWidth
                 inputProps={{ min: 0.01, step: 0.01 }}
                 InputProps={{
-                  endAdornment: <InputAdornment position="end">in</InputAdornment>,
+                  endAdornment: (
+                    <InputAdornment position="end">in</InputAdornment>
+                  ),
                 }}
               />
               <TextField
@@ -194,7 +301,9 @@ export default function OperatorsPage() {
                 fullWidth
                 inputProps={{ min: 0.01, step: 0.01 }}
                 InputProps={{
-                  endAdornment: <InputAdornment position="end">in</InputAdornment>,
+                  endAdornment: (
+                    <InputAdornment position="end">in</InputAdornment>
+                  ),
                 }}
               />
               <TextField
@@ -206,7 +315,9 @@ export default function OperatorsPage() {
                 fullWidth
                 inputProps={{ min: 0.01, step: 0.01 }}
                 InputProps={{
-                  endAdornment: <InputAdornment position="end">in</InputAdornment>,
+                  endAdornment: (
+                    <InputAdornment position="end">in</InputAdornment>
+                  ),
                 }}
               />
 
@@ -235,9 +346,9 @@ export default function OperatorsPage() {
                 fullWidth
               >
                 <MenuItem value="">Select Locker</MenuItem>
-                {LOCKERS.map((l) => (
-                  <MenuItem key={l.value} value={l.value}>
-                    {l.label}
+                {availableLockers.map((locker) => (
+                  <MenuItem key={locker.lockerId} value={locker.lockerId}>
+                    {locker.lockerNumber}
                   </MenuItem>
                 ))}
               </TextField>
@@ -264,7 +375,11 @@ export default function OperatorsPage() {
                 Before noon
               </Typography>
 
-              <Button type="submit" variant="contained" disabled={!formValid}>
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={!formValid || loading || saving}
+              >
                 Submit Package Details
               </Button>
 
@@ -294,15 +409,18 @@ export default function OperatorsPage() {
             </TableHead>
             <TableBody>
               {packages.map((pkg) => (
-                <TableRow key={pkg.trackingNumber} sx={priorityRowSx(pkg.priority)}>
+                <TableRow
+                  key={pkg.trackingNumber}
+                  sx={priorityRowSx(pkg.priority)}
+                >
                   <TableCell>{pkg.trackingNumber}</TableCell>
                   <TableCell>{capitalize(pkg.priority)}</TableCell>
                   <TableCell>{pkg.destinationBuilding}</TableCell>
                   <TableCell>{pkg.destinationLocker}</TableCell>
-                  <TableCell>{pkg.weight} lbs</TableCell>
-                  <TableCell>{pkg.length} in.</TableCell>
-                  <TableCell>{pkg.width} in.</TableCell>
-                  <TableCell>{pkg.height} in.</TableCell>
+                  <TableCell>{pkg.weightLbs} lbs</TableCell>
+                  <TableCell>{pkg.lengthIn} in.</TableCell>
+                  <TableCell>{pkg.widthIn} in.</TableCell>
+                  <TableCell>{pkg.heightIn} in.</TableCell>
                 </TableRow>
               ))}
             </TableBody>

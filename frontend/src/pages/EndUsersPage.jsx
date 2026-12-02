@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Alert,
   Box,
@@ -24,97 +24,204 @@ import {
   BUILDINGS,
   formatLocker,
   getDisplayStatus,
-  loadPackages,
-  loadPreferences,
-  savePackages,
-  savePreferences,
+  TRACKING_PATTERN,
 } from "../data/storage";
+import {
+  loadPackages,
+  trackPackage,
+  confirmReceipt,
+  loadPreferences,
+  savePreferences,
+} from "../data/api";
+
+const emptyPreferences = {
+  building: "",
+  location: "room",
+  notifyTransit: false,
+  notifyDelivered: false,
+};
 
 export default function EndUsersPage() {
-  const [packages, setPackages] = useState(() => loadPackages());
+  const [packages, setPackages] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [packageError, setPackageError] = useState("");
+
   const [trackInput, setTrackInput] = useState("");
-  const [trackMessage, setTrackMessage] = useState("");
+  const [trackMessage, setTrackMessage] = useState(null);
+  const [trackedPackage, setTrackedPackage] = useState(null);
+  const [tracking, setTracking] = useState(false);
+
   const [signPkg, setSignPkg] = useState("");
   const [signName, setSignName] = useState("");
   const [received, setReceived] = useState(false);
-  const [signoffMessage, setSignoffMessage] = useState("");
-  const [prefs, setPrefs] = useState(() => loadPreferences());
-  const [prefsMessage, setPrefsMessage] = useState("");
+  const [signing, setSigning] = useState(false);
+  const [signoffMessage, setSignoffMessage] = useState(null);
 
-  function refreshPackages() {
-    const next = loadPackages();
-    setPackages(next);
-    return next;
-  }
+  const [prefs, setPrefs] = useState(emptyPreferences);
+  const [prefsReady, setPrefsReady] = useState(false);
+  const [savingPrefs, setSavingPrefs] = useState(false);
+  const [prefsMessage, setPrefsMessage] = useState(null);
 
-  function handleTrack(event) {
+  useEffect(() => {
+    let cancelled = false;
+
+    loadPackages()
+      .then((data) => {
+        if (!cancelled) setPackages(data);
+      })
+      .catch((error) => {
+        if (!cancelled) setPackageError(error.message);
+      })
+      .finally(() => {
+        if (!cancelled) setLoading(false);
+      });
+
+    loadPreferences()
+      .then((data) => {
+        if (!cancelled) {
+          setPrefs(data);
+          setPrefsReady(true);
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setPrefsMessage({
+            severity: "error",
+            text: error.message,
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  async function handleTrack(event) {
     event.preventDefault();
-    const current = refreshPackages();
+
     const entered = trackInput.trim().toUpperCase();
-    const found = current.find(
-      (p) => p.trackingNumber.toUpperCase() === entered,
-    );
+    setTrackedPackage(null);
+    setTrackMessage(null);
 
-    if (!found) {
-      setTrackMessage(`No package found with tracking number ${entered}.`);
+    if (!TRACKING_PATTERN.test(entered)) {
+      setTrackMessage({
+        severity: "error",
+        text: "Use PKG followed by 4 digits.",
+      });
       return;
     }
 
-    setTrackMessage(
-      `${found.trackingNumber} — ${getDisplayStatus(found.status)}. Destination: ${found.destinationBuilding} (${formatLocker(found.destinationLocker)}).`,
-    );
+    setTracking(true);
+
+    try {
+      const found = await trackPackage(entered);
+      setTrackedPackage(found);
+      setTrackMessage({
+        severity: "info",
+        text: `${found.trackingNumber} — ${getDisplayStatus(found.status)}. Destination: ${found.destinationBuilding} (${formatLocker(found.destinationLocker)}).`,
+      });
+
+      try {
+        setPackages(await loadPackages());
+        setPackageError("");
+      } catch (error) {
+        setPackageError(
+          `Tracking loaded, but the package list could not refresh: ${error.message}`,
+        );
+      }
+    } catch (error) {
+      setTrackMessage({
+        severity: "error",
+        text: error.message,
+      });
+    } finally {
+      setTracking(false);
+    }
   }
 
-  function handleSignoff(event) {
+  async function handleSignoff(event) {
     event.preventDefault();
-    const current = refreshPackages();
+
     const entered = signPkg.trim().toUpperCase();
-    const found = current.find(
-      (p) => p.trackingNumber.toUpperCase() === entered,
-    );
+    setSignoffMessage(null);
 
-    if (!found) {
-      setSignoffMessage(`Package ${entered} not found.`);
+    if (!TRACKING_PATTERN.test(entered)) {
+      setSignoffMessage({
+        severity: "error",
+        text: "Use PKG followed by 4 digits.",
+      });
       return;
     }
-    if (found.signedAt) {
-      setSignoffMessage("This package has already been signed for.");
-      return;
-    }
+
     if (!signName.trim() || !received) {
-      setSignoffMessage(
-        "Enter your name and confirm that you received the package.",
-      );
-      return;
-    }
-    if (found.status !== "DELIVERED") {
-      setSignoffMessage(
-        `Cannot sign off: ${found.trackingNumber} has not been marked Delivered yet (Current status: ${getDisplayStatus(found.status)}).`,
-      );
+      setSignoffMessage({
+        severity: "warning",
+        text: "Enter your name and confirm that you received the package.",
+      });
       return;
     }
 
-    found.signedBy = signName.trim();
-    found.signedAt = new Date().toISOString();
-    savePackages(current);
-    setPackages([...current]);
-    setSignoffMessage(
-      `Delivery confirmed for ${found.trackingNumber}. Thank you, ${found.signedBy}!`,
-    );
-    setSignPkg("");
-    setSignName("");
-    setReceived(false);
+    setSigning(true);
+
+    try {
+      await confirmReceipt(entered, signName.trim());
+
+      setSignoffMessage({
+        severity: "success",
+        text: `Delivery confirmed for ${entered}. Thank you, ${signName.trim()}!`,
+      });
+
+      setSignPkg("");
+      setSignName("");
+      setReceived(false);
+
+      try {
+        setPackages(await loadPackages());
+        setPackageError("");
+      } catch (error) {
+        setPackageError(
+          `Confirmation saved, but the package list could not refresh: ${error.message}`,
+        );
+      }
+    } catch (error) {
+      setSignoffMessage({
+        severity: "error",
+        text: error.message,
+      });
+    } finally {
+      setSigning(false);
+    }
   }
 
-  function handlePreferences(event) {
+  async function handlePreferences(event) {
     event.preventDefault();
-    savePreferences(prefs);
-    setPrefsMessage("Delivery preferences successfully saved!");
+
+    setSavingPrefs(true);
+    setPrefsMessage(null);
+
+    try {
+      await savePreferences(prefs);
+      setPrefsMessage({
+        severity: "success",
+        text: "Delivery preferences successfully saved!",
+      });
+    } catch (error) {
+      setPrefsMessage({
+        severity: "error",
+        text: error.message,
+      });
+    } finally {
+      setSavingPrefs(false);
+    }
   }
 
   return (
     <Stack spacing={3}>
       <Typography variant="h1">End Users Portal</Typography>
+
+      {loading && <Alert severity="info">Loading packages...</Alert>}
+      {packageError && <Alert severity="error">{packageError}</Alert>}
 
       <Box
         sx={{
@@ -130,6 +237,7 @@ export default function EndUsersPage() {
           <Typography variant="h2" gutterBottom>
             Track a package
           </Typography>
+
           <Box component="form" onSubmit={handleTrack}>
             <Stack spacing={2}>
               <TextField
@@ -139,19 +247,45 @@ export default function EndUsersPage() {
                 placeholder="PKG1001"
                 required
                 fullWidth
-                inputProps={{ pattern: "PKG[0-9]{4}" }}
+                inputProps={{ pattern: "[Pp][Kk][Gg][0-9]{4}" }}
               />
-              <Button type="submit" variant="contained">
-                Track
+
+              <Button type="submit" variant="contained" disabled={tracking}>
+                {tracking ? "Looking up..." : "Track"}
               </Button>
+
               {trackMessage && (
-                <Alert
-                  severity={
-                    trackMessage.startsWith("No package") ? "error" : "info"
-                  }
-                >
-                  {trackMessage}
+                <Alert severity={trackMessage.severity}>
+                  {trackMessage.text}
                 </Alert>
+              )}
+
+              {trackedPackage && (
+                <Box sx={{ overflowX: "auto" }}>
+                  <Typography variant="h4">Transit history</Typography>
+
+                  <Table size="small">
+                    <TableHead>
+                      <TableRow>
+                        <TableCell>Status</TableCell>
+                        <TableCell>Time</TableCell>
+                      </TableRow>
+                    </TableHead>
+
+                    <TableBody>
+                      {(trackedPackage.history ?? []).map((entry, index) => (
+                        <TableRow key={`${entry.eventTime}-${index}`}>
+                          <TableCell>
+                            {getDisplayStatus(entry.status)}
+                          </TableCell>
+                          <TableCell>
+                            {new Date(entry.eventTime).toLocaleString()}
+                          </TableCell>
+                        </TableRow>
+                      ))}
+                    </TableBody>
+                  </Table>
+                </Box>
               )}
             </Stack>
           </Box>
@@ -159,8 +293,9 @@ export default function EndUsersPage() {
 
         <Paper sx={{ p: 2, overflowX: "auto" }}>
           <Typography variant="h2" gutterBottom>
-            My packages
+            Packages
           </Typography>
+
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -170,6 +305,7 @@ export default function EndUsersPage() {
                 <TableCell>Status</TableCell>
               </TableRow>
             </TableHead>
+
             <TableBody>
               {packages.map((p) => (
                 <TableRow key={p.trackingNumber}>
@@ -191,6 +327,7 @@ export default function EndUsersPage() {
           <Typography variant="h2" gutterBottom>
             Sign for a delivery
           </Typography>
+
           <Box component="form" onSubmit={handleSignoff}>
             <Stack spacing={2}>
               <TextField
@@ -199,8 +336,9 @@ export default function EndUsersPage() {
                 onChange={(e) => setSignPkg(e.target.value)}
                 required
                 fullWidth
-                inputProps={{ pattern: "PKG[0-9]{4}" }}
+                inputProps={{ pattern: "[Pp][Kk][Gg][0-9]{4}" }}
               />
+
               <TextField
                 label="Full name"
                 value={signName}
@@ -208,6 +346,7 @@ export default function EndUsersPage() {
                 required
                 fullWidth
               />
+
               <FormControlLabel
                 control={
                   <Checkbox
@@ -217,16 +356,14 @@ export default function EndUsersPage() {
                 }
                 label="I received this package"
               />
-              <Button type="submit" variant="contained">
-                Confirm Delivery
+
+              <Button type="submit" variant="contained" disabled={signing}>
+                {signing ? "Saving..." : "Confirm Delivery"}
               </Button>
+
               {signoffMessage && (
-                <Alert
-                  severity={
-                    signoffMessage.includes("Thank you") ? "success" : "warning"
-                  }
-                >
-                  {signoffMessage}
+                <Alert severity={signoffMessage.severity}>
+                  {signoffMessage.text}
                 </Alert>
               )}
             </Stack>
@@ -237,6 +374,7 @@ export default function EndUsersPage() {
           <Typography variant="h2" gutterBottom>
             Delivery preferences
           </Typography>
+
           <Box component="form" onSubmit={handlePreferences}>
             <Stack spacing={2}>
               <TextField
@@ -244,7 +382,10 @@ export default function EndUsersPage() {
                 label="Building"
                 value={prefs.building}
                 onChange={(e) =>
-                  setPrefs((p) => ({ ...p, building: e.target.value }))
+                  setPrefs((p) => ({
+                    ...p,
+                    building: e.target.value,
+                  }))
                 }
                 required
                 fullWidth
@@ -263,7 +404,10 @@ export default function EndUsersPage() {
                   row
                   value={prefs.location}
                   onChange={(e) =>
-                    setPrefs((p) => ({ ...p, location: e.target.value }))
+                    setPrefs((p) => ({
+                      ...p,
+                      location: e.target.value,
+                    }))
                   }
                 >
                   <FormControlLabel
@@ -311,10 +455,19 @@ export default function EndUsersPage() {
                 />
               </FormControl>
 
-              <Button type="submit" variant="contained">
-                Save Preferences
+              <Button
+                type="submit"
+                variant="contained"
+                disabled={!prefsReady || savingPrefs}
+              >
+                {savingPrefs ? "Saving..." : "Save Preferences"}
               </Button>
-              {prefsMessage && <Alert severity="success">{prefsMessage}</Alert>}
+
+              {prefsMessage && (
+                <Alert severity={prefsMessage.severity}>
+                  {prefsMessage.text}
+                </Alert>
+              )}
             </Stack>
           </Box>
         </Paper>
@@ -323,6 +476,7 @@ export default function EndUsersPage() {
           <Typography variant="h2" gutterBottom>
             Your carbon savings
           </Typography>
+
           <Table size="small">
             <TableHead>
               <TableRow>
